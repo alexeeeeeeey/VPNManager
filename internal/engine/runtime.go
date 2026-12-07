@@ -575,6 +575,7 @@ func (r *Runtime) firewall() string {
 	var rules strings.Builder
 	fmt.Fprintf(&rules, "table inet vpn_manager {\n chain prerouting {\n type filter hook prerouting priority -150; policy accept;\n iifname != %q return\n", r.LAN)
 	rules.WriteString(" fib daddr type { local, broadcast, multicast } return\n ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/4 } return\n ip6 daddr { ::/128, ::1/128, fc00::/7, fe80::/10, ff00::/8 } return\n")
+	rules.WriteString(" ip dscp cs1 meta l4proto { tcp, udp } counter return\n ip6 dscp cs1 meta l4proto { tcp, udp } counter return\n")
 	r.policyFirewall(&rules)
 	for _, raw := range r.BypassMACs {
 		mac, err := net.ParseMAC(raw)

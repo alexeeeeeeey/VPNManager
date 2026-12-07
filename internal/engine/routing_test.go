@@ -2,11 +2,29 @@ package engine
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/alexeeeeeeey/OpenWrt-Xray-TProxy-Setup/internal/api"
 	"github.com/stretchr/testify/require"
 )
+
+func TestDSCPBypassPrecedesDeviceAndDefaultRouting(t *testing.T) {
+	r := New(Options{LAN: "br-lan", TProxyPort: 10808})
+	r.SetRouting(RoutingPolicy{Presets: []api.RoutePreset{
+		{Name: "PC", Macs: []string{"02:00:00:00:00:01"}, Action: "VPN"},
+	}})
+	rules := r.firewall()
+	lanGuard := strings.Index(rules, "iifname != \"br-lan\" return")
+	firstTProxy := strings.Index(rules, "ether saddr 02:00:00:00:00:01 meta l4proto { tcp, udp } tproxy")
+	require.GreaterOrEqual(t, lanGuard, 0)
+	require.Greater(t, firstTProxy, lanGuard)
+	for _, family := range []string{"ip", "ip6"} {
+		bypass := strings.Index(rules, "\n "+family+" dscp cs1 meta l4proto { tcp, udp } counter return\n")
+		require.Greater(t, bypass, lanGuard)
+		require.Less(t, bypass, firstTProxy)
+	}
+}
 
 func TestDefaultPresetRoutesUnassignedLANThroughActiveBalancer(t *testing.T) {
 	r := New(Options{LAN: "br-lan", TProxyPort: 10808})
