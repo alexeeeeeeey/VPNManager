@@ -15,14 +15,11 @@ import (
 const panelDNSPort = 1053
 
 func dnsmasqFragment() (string, error) {
-	files, err := filepath.Glob("/var/etc/dnsmasq.conf.*")
-	if err == nil && len(files) == 0 {
-		return "", fmt.Errorf("ожидание конфигурации dnsmasq: %w", os.ErrNotExist)
+	file, err := dnsmasqConfig("/var/etc")
+	if err != nil {
+		return "", err
 	}
-	if err != nil || len(files) != 1 {
-		return "", errors.New("автоматическое подключение DNS требует один экземпляр dnsmasq в OpenWrt")
-	}
-	data, err := os.ReadFile(files[0])
+	data, err := os.ReadFile(file)
 	if err != nil {
 		return "", err
 	}
@@ -39,6 +36,30 @@ func dnsmasqFragment() (string, error) {
 		}
 	}
 	return "", errors.New("не найден временный каталог настроек dnsmasq")
+}
+
+func dnsmasqConfig(dir string) (string, error) {
+	const prefix = "dnsmasq.conf."
+	files, err := os.ReadDir(dir)
+	if err != nil {
+		return "", err
+	}
+	var config string
+	for _, file := range files {
+		name, ok := strings.CutPrefix(file.Name(), prefix)
+		// OpenWrt writes to dnsmasq.conf.<section>.<pid> before renaming it.
+		if !ok || file.IsDir() || name == "" || strings.Contains(name, ".") {
+			continue
+		}
+		if config != "" {
+			return "", errors.New("автоматическое подключение DNS требует один экземпляр dnsmasq в OpenWrt")
+		}
+		config = filepath.Join(dir, file.Name())
+	}
+	if config == "" {
+		return "", fmt.Errorf("ожидание конфигурации dnsmasq: %w", os.ErrNotExist)
+	}
+	return config, nil
 }
 
 func waitForDNSMasq(ctx context.Context, fragment func() (string, error)) error {
