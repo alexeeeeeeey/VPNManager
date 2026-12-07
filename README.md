@@ -41,11 +41,11 @@ wget -O /tmp/vpn-manager-install.sh https://raw.githubusercontent.com/alexeeeeee
 
 При запуске маршрутизации панель сама добавляет исключение для TCP и UDP с меткой DSCP 8 (`CS1`) на LAN, для IPv4 и IPv6. Оно срабатывает до пресетов панели, включая блокирующие. При наличии обычного маршрута в интернет помеченные пакеты идут напрямую, мимо Xray. Метка действует для любого устройства в LAN, поэтому используйте её только для трафика, который хотите отправлять напрямую.
 
-**Windows.** Один раз выполните в PowerShell от администратора и перезапустите qBittorrent. Политика сохраняется после перезагрузки. Для другого клиента замените имя политики и имя EXE. [Документация Microsoft](https://learn.microsoft.com/powershell/module/netqos/new-netqospolicy)
-
 ```powershell
-New-NetQosPolicy -Name "qBittorrent-Direct" -AppPathNameMatchCondition "qbittorrent.exe" -DSCPAction 8
+.\scripts\windows-dscp.ps1
 ```
+
+Меню показывает, включён ли автозапуск и какие программы сейчас получают метку. Найдите запущенную программу по имени или укажите путь к EXE, затем включите автозагрузку. При отключении автозагрузки скрипт снимает свои метки, сохраняя список приложений. Для запуска без меню доступны команды `List`, `Add`, `Remove`, `Enable` и `Disable`.
 
 **Linux.** Запускайте торрент-клиент (например, `qbittorrent-nox`) от отдельного пользователя. Добавьте блок в постоянную конфигурацию nftables на компьютере (обычно `/etc/nftables.conf`), заменив `1234` на UID этого пользователя. Загрузите конфигурацию через службу nftables и включите её автозапуск. [Документация nftables](https://netfilter.org/projects/nftables/manpage.html)
 
