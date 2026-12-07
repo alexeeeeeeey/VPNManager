@@ -16,6 +16,9 @@ const panelDNSPort = 1053
 
 func dnsmasqFragment() (string, error) {
 	files, err := filepath.Glob("/var/etc/dnsmasq.conf.*")
+	if err == nil && len(files) == 0 {
+		return "", fmt.Errorf("ожидание конфигурации dnsmasq: %w", os.ErrNotExist)
+	}
 	if err != nil || len(files) != 1 {
 		return "", errors.New("автоматическое подключение DNS требует один экземпляр dnsmasq в OpenWrt")
 	}
@@ -28,11 +31,30 @@ func dnsmasqFragment() (string, error) {
 			dir, _, _ := strings.Cut(value, ",")
 			dir = filepath.Clean(dir)
 			if strings.HasPrefix(dir, "/tmp/") {
+				if _, err := os.Stat(dir); err != nil {
+					return "", err
+				}
 				return filepath.Join(dir, "vpn-manager-dns.conf"), nil
 			}
 		}
 	}
 	return "", errors.New("не найден временный каталог настроек dnsmasq")
+}
+
+func waitForDNSMasq(ctx context.Context, fragment func() (string, error)) error {
+	ticker := time.NewTicker(250 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		_, err := fragment()
+		if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return errors.Join(ctx.Err(), err)
+		case <-ticker.C:
+		}
+	}
 }
 
 func (g *dnsGateway) forwardDNS(ctx context.Context, port int) error {

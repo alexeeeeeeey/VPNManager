@@ -198,6 +198,22 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("загрузка настроек DNS: %w", err)
 	}
+	if !cfg.Development && (managedDNS(dns) || (dns.Enabled == nil && manager.panelRestart != nil && dns.ListenPort == 0)) {
+		if _, err := os.Stat("/etc/openwrt_release"); err == nil {
+			wait, finish := context.WithTimeout(ctx, 20*time.Second)
+			err := waitForDNSMasq(wait, dnsmasqFragment)
+			finish()
+			if ctx.Err() != nil {
+				return nil
+			}
+			if err == nil && dns.Enabled == nil {
+				dns, err = manager.dnsSettings(ctx)
+				if err != nil {
+					return fmt.Errorf("загрузка настроек DNS: %w", err)
+				}
+			}
+		}
+	}
 	if err = manager.validateDNS(dns); err != nil {
 		slog.Warn("Сохранённые настройки DNS требуют исправления", "error", err)
 		dns = api.DNSSettings{}
