@@ -19,6 +19,11 @@ const sessionTTL = 12 * time.Hour
 
 type sessionCheckKey struct{}
 
+func authenticatedByClientCert(cfg config, r *http.Request) bool {
+	return !cfg.Development && cfg.TLSClientCA != "" && r.TLS != nil &&
+		len(r.TLS.VerifiedChains) != 0 && time.Now().Before(r.TLS.VerifiedChains[0][0].NotAfter)
+}
+
 func authentication(cfg config) func(http.Handler) http.Handler {
 	var mu sync.Mutex
 	sessions := make(map[string]time.Time)
@@ -123,6 +128,9 @@ func authentication(cfg config) func(http.Handler) http.Handler {
 			}
 			key := token(r)
 			valid := func() bool {
+				if authenticatedByClientCert(cfg, r) {
+					return true
+				}
 				mu.Lock()
 				defer mu.Unlock()
 				return time.Now().Before(sessions[key])

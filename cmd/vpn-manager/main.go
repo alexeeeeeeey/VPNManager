@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -33,6 +35,7 @@ type config struct {
 	Password    string         `json:"password"`
 	TLSCert     string         `json:"tlsCert,omitempty"`
 	TLSKey      string         `json:"tlsKey,omitempty"`
+	TLSClientCA string         `json:"tlsClientCA,omitempty"`
 	TLSDisabled bool           `json:"tlsDisabled,omitempty"`
 	Engine      engine.Options `json:"engine"`
 	Development bool           `json:"-"`
@@ -94,6 +97,9 @@ func (c config) validate() error {
 	if (c.TLSCert == "") != (c.TLSKey == "") {
 		return errors.New("tlsCert и tlsKey задаются вместе")
 	}
+	if c.TLSClientCA != "" && c.TLSCert == "" {
+		return errors.New("tlsClientCA требует tlsCert и tlsKey")
+	}
 	e := c.Engine
 	if !regexp.MustCompile(`^[A-Za-z0-9_.-]{1,15}$`).MatchString(e.LAN) || e.LAN == "." || e.LAN == ".." {
 		return errors.New("некорректный интерфейс LAN")
@@ -123,6 +129,21 @@ func (c config) validate() error {
 	return nil
 }
 
+func (c config) clientTLSConfig() (*tls.Config, error) {
+	if c.TLSClientCA == "" || c.TLSDisabled {
+		return nil, nil
+	}
+	pem, err := os.ReadFile(c.TLSClientCA)
+	if err != nil {
+		return nil, fmt.Errorf("загрузка tlsClientCA: %w", err)
+	}
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(pem) {
+		return nil, errors.New("в tlsClientCA не найден сертификат PEM")
+	}
+	return &tls.Config{ClientAuth: tls.VerifyClientCertIfGiven, ClientCAs: roots}, nil
+}
+
 func run() error {
 	path := flag.String("config", "/etc/vpn-manager/config.json", "JSON configuration")
 	dev := flag.Bool("dev", false, "Local development with no TProxy or authentication")
@@ -139,6 +160,10 @@ func run() error {
 		return err
 	}
 	if err = cfg.validate(); err != nil {
+		return err
+	}
+	tlsConfig, err := cfg.clientTLSConfig()
+	if err != nil {
 		return err
 	}
 	for _, dir := range []string{cfg.DataDir, cfg.Engine.TempDir} {
@@ -236,6 +261,7 @@ func run() error {
 	}
 	webServer := &http.Server{
 		Addr: cfg.Listen, Handler: server{manager}.router(cfg, assets),
+		TLSConfig:         tlsConfig,
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 20 * time.Second, IdleTimeout: 60 * time.Second,
 		BaseContext: func(net.Listener) context.Context { return ctx },
 	}

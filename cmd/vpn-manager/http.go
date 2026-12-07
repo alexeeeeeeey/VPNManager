@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -225,7 +226,10 @@ func (s server) router(cfg config, assets fs.FS) http.Handler {
 					return
 				}
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
-				w.Header().Set("Cache-Control", "no-cache")
+				w.Header().Set("Cache-Control", "no-store")
+				if authenticatedByClientCert(cfg, r) {
+					data = bytes.Replace(data, []byte("</head>"), []byte(`<meta name="vpn-manager-auth" content="mtls"></head>`), 1)
+				}
 				_, _ = w.Write(data)
 				return
 			}

@@ -5,6 +5,7 @@ import {
   CircleAlert,
   CircleCheck,
   LayoutDashboard,
+  Lock,
   LogOut,
   Globe2,
   Network,
@@ -18,6 +19,7 @@ import {
 import { useUI, type Status } from './client'
 
 const ui = useUI()
+const usesMTLS = !!document.querySelector('meta[name="vpn-manager-auth"][content="mtls"]')
 const query = useQueryClient()
 const pages = [
   { to: '/', label: 'Обзор', icon: LayoutDashboard },
@@ -81,7 +83,10 @@ onUnmounted(() => {
           }}</span>
         </RouterLink>
       </nav>
-      <form class="sidebar-logout" action="/logout" method="post">
+      <div v-if="usesMTLS" class="nav-item sidebar-auth-status" title="Вход по клиентскому сертификату">
+        <Lock :size="18" aria-hidden="true" /> mTLS
+      </div>
+      <form v-else class="sidebar-logout" action="/logout" method="post">
         <button class="nav-item w-full" type="submit">
           <LogOut :size="18" /> Выход
         </button>

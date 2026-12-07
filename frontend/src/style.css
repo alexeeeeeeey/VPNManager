@@ -664,7 +664,9 @@ select {
   field-sizing: content;
   min-height: 4em;
 }
-.sidebar-logout { margin-top: auto; }
+.sidebar-logout,
+.sidebar-auth-status { margin-top: auto; }
+.sidebar-auth-status:hover { background: transparent; color: var(--muted); }
 .panel-settings-grid { display: grid; gap: 14px; align-items: start; }
 .panel-settings-grid h2 { margin-bottom: 14px; }
 .accent-picker { display: flex; align-items: center; gap: 12px; }
