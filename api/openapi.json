@@ -1118,6 +1118,11 @@
       "ProbeRequest": {
         "type": "object",
         "properties": {
+          "mode": {
+            "type": "string",
+            "enum": ["warm", "cold"],
+            "default": "warm"
+          },
           "ids": {
             "type": "array",
             "items": {

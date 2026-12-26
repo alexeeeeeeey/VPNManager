@@ -33,6 +33,24 @@ func (e DNSSettingsStages) Valid() bool {
 	}
 }
 
+// Defines values for ProbeRequestMode.
+const (
+	Cold ProbeRequestMode = "cold"
+	Warm ProbeRequestMode = "warm"
+)
+
+// Valid indicates whether the value is a known member of the ProbeRequestMode enum.
+func (e ProbeRequestMode) Valid() bool {
+	switch e {
+	case Cold:
+		return true
+	case Warm:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ZapretActionAction.
 const (
 	Check   ZapretActionAction = "check"
@@ -133,8 +151,12 @@ type Probe struct {
 
 // ProbeRequest defines model for ProbeRequest.
 type ProbeRequest struct {
-	Ids []string `json:"ids"`
+	Ids  []string          `json:"ids"`
+	Mode *ProbeRequestMode `json:"mode,omitempty"`
 }
+
+// ProbeRequestMode defines model for ProbeRequest.Mode.
+type ProbeRequestMode string
 
 // Profile defines model for Profile.
 type Profile struct {

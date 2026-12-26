@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"os"
 	"os/exec"
@@ -17,6 +18,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/alexeeeeeeey/OpenWrt-Xray-TProxy-Setup/internal/api"
 )
 
 type Options struct {
@@ -382,20 +385,28 @@ func socksClient(port int, timeout time.Duration) *http.Client {
 	}
 }
 
-func (r *Runtime) verify(ctx context.Context, port int) error {
+func (r *Runtime) healthRequest(ctx context.Context, client *http.Client) (io.ReadCloser, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, r.HealthURL, nil)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	response, err := socksClient(port, 5*time.Second).Do(request)
+	response, err := client.Do(request)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer response.Body.Close()
 	if response.StatusCode < 200 || response.StatusCode > 299 {
-		return fmt.Errorf("HTTP %d", response.StatusCode)
+		response.Body.Close()
+		return nil, fmt.Errorf("HTTP %d", response.StatusCode)
 	}
-	return nil
+	return response.Body, nil
+}
+
+func (r *Runtime) verify(ctx context.Context, client *http.Client) error {
+	body, err := r.healthRequest(ctx, client)
+	if err == nil {
+		body.Close()
+	}
+	return err
 }
 
 func (r *Runtime) Watch(ctx context.Context) {
@@ -439,7 +450,7 @@ func (r *Runtime) watch(ctx context.Context) {
 	started := time.Now()
 	var checkErr error
 	if proc.alive() {
-		checkErr = r.verify(ctx, r.SocksPort)
+		checkErr = r.verify(ctx, r.VPNClient())
 	} else {
 		checkErr = errors.New("процесс VPN недоступен")
 	}
@@ -484,7 +495,7 @@ func (r *Runtime) watch(ctx context.Context) {
 	}
 }
 
-func (r *Runtime) Probe(ctx context.Context, raw string) (int, error) {
+func (r *Runtime) Probe(ctx context.Context, raw string, mode api.ProbeRequestMode) (int, error) {
 	select {
 	case r.probes <- struct{}{}:
 	case <-ctx.Done():
@@ -513,9 +524,35 @@ func (r *Runtime) Probe(ctx context.Context, raw string) (int, error) {
 	if err = waitReady(ctx, p, port); err != nil {
 		return 0, err
 	}
+	client := socksClient(port, 5*time.Second)
+	client.Transport.(*http.Transport).DisableKeepAlives = mode != api.Warm
+	defer client.CloseIdleConnections()
+	return r.measureLatency(ctx, client, mode)
+}
+
+func (r *Runtime) measureLatency(ctx context.Context, client *http.Client, mode api.ProbeRequestMode) (int, error) {
+	var reused atomic.Bool
+	if mode == api.Warm {
+		body, err := r.healthRequest(ctx, client)
+		if err != nil {
+			return 0, errors.New("нет ответа при прогреве профиля")
+		}
+		// Reuse requires reading the warm-up response to EOF.
+		_, err = io.Copy(io.Discard, io.LimitReader(body, 64<<10))
+		body.Close()
+		if err != nil {
+			return 0, errors.New("не удалось завершить прогрев профиля")
+		}
+		ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+			GotConn: func(info httptrace.GotConnInfo) { reused.Store(info.Reused) },
+		})
+	}
 	start := time.Now()
-	if err = r.verify(ctx, port); err != nil {
+	if err := r.verify(ctx, client); err != nil {
 		return 0, errors.New("нет ответа через профиль")
+	}
+	if mode == api.Warm && !reused.Load() {
+		return 0, errors.New("соединение после прогрева закрыто, попробуйте без прогрева")
 	}
 	return int(time.Since(start).Milliseconds()), nil
 }

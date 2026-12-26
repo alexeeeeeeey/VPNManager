@@ -1,7 +1,7 @@
 import createClient from 'openapi-fetch'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { components, paths } from './api.gen'
 
 export const api = createClient<paths>()
@@ -13,6 +13,7 @@ api.use({
 export type Status = components['schemas']['Status']
 export type Profile = components['schemas']['Profile']
 export type Probe = components['schemas']['Probe']
+type ProbeMode = components['schemas']['ProbeRequest']['mode']
 export type Inventory = components['schemas']['Inventory']
 
 export function unwrap<T>(response: {
@@ -26,7 +27,15 @@ export function unwrap<T>(response: {
 
 export const useUI = defineStore('ui', () => {
   const notice = ref<{ text: string; error: boolean }>()
+  const modeKey = 'vpn-manager-probe-mode'
+  const probeMode = ref<ProbeMode>(
+    localStorage.getItem(modeKey) === 'cold' ? 'cold' : 'warm',
+  )
   const probes = ref<Record<string, Probe>>({})
+  watch(probeMode, (mode) => {
+    probes.value = {}
+    localStorage.setItem(modeKey, mode)
+  })
   const live = ref(false)
   let timer: ReturnType<typeof setTimeout>
   function notify(text: string, error = false) {
@@ -34,7 +43,7 @@ export const useUI = defineStore('ui', () => {
     clearTimeout(timer)
     timer = setTimeout(() => (notice.value = undefined), 6500)
   }
-  return { notice, probes, live, notify }
+  return { notice, probeMode, probes, live, notify }
 })
 
 export function useStatus() {

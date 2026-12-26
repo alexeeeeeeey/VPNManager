@@ -142,9 +142,17 @@ func (s server) ProbeProfiles(w http.ResponseWriter, r *http.Request) {
 		jsonResponse(w, nil, errors.New("ожидается от 1 до 16 идентификаторов"))
 		return
 	}
+	mode := api.Warm
+	if body.Mode != nil {
+		mode = *body.Mode
+	}
+	if !mode.Valid() {
+		jsonResponse(w, nil, errors.New("неизвестный тип пинга"))
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 	defer cancel()
-	jsonResponse(w, s.probes(ctx, body.Ids), nil)
+	jsonResponse(w, s.probes(ctx, body.Ids, mode), nil)
 }
 func (s server) GetLogs(w http.ResponseWriter, r *http.Request) {
 	jsonResponse(w, api.Logs{Lines: s.runtime.Logs()}, nil)

@@ -350,6 +350,17 @@ progress::-webkit-progress-value {
 .listing {
   overflow: hidden;
 }
+.list-header {
+  flex-wrap: wrap;
+}
+.probe-actions select {
+  min-height: 39px;
+}
+@media (max-width: 430px) {
+  .probe-actions .probe-label {
+    display: none;
+  }
+}
 .list-header,
 .filters {
   padding: 15px 18px;

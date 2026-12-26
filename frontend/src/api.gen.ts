@@ -427,6 +427,11 @@ export interface components {
             error: string;
         };
         ProbeRequest: {
+            /**
+             * @default warm
+             * @enum {string}
+             */
+            mode: "warm" | "cold";
             ids: string[];
         };
         Config: {

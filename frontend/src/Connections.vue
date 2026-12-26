@@ -265,11 +265,13 @@ async function remove() {
 async function check(ids: string[]) {
   const fresh = ids.filter((id) => !probing.value.has(id))
   if (!fresh.length) return
+  const mode = ui.probeMode
   for (const id of fresh) probing.value.add(id)
   try {
     const results = unwrap(
-      await api.POST('/api/probe', { body: { ids: fresh } }),
+      await api.POST('/api/probe', { body: { ids: fresh, mode } }),
     )
+    if (mode !== ui.probeMode) return
     for (const result of results) ui.probes[result.id] = result
   } catch (error) {
     ui.notify(error instanceof Error ? error.message : 'Сбой проверки', true)
@@ -278,12 +280,14 @@ async function check(ids: string[]) {
   }
 }
 async function checkAll() {
+  const mode = ui.probeMode
   const ids = visible.value.filter((p) => p.available).map((p) => p.id)
   batch.value = true
   total.value = ids.length
   completed.value = 0
   try {
     for (let index = 0; index < ids.length; index += 4) {
+      if (mode !== ui.probeMode) break
       const group = ids.slice(index, index + 4)
       await check(group)
       completed.value += group.length
@@ -323,14 +327,28 @@ async function checkAll() {
           Профили <span class="count">{{ data?.profiles.length ?? '—' }}</span>
         </h2>
       </div>
-      <button
-        class="button"
-        :disabled="batch || !visible.some((p) => p.available)"
-        @click="checkAll"
-      >
-        <Gauge :size="17" />
-        {{ batch ? completed + ' / ' + total : 'Проверить все' }}
-      </button>
+      <div class="actions probe-actions">
+        <select
+          v-model="ui.probeMode"
+          aria-label="Тип пинга"
+          title="Тип пинга для всех профилей"
+          :disabled="batch || probing.size > 0"
+        >
+          <option value="warm">HTTPS с прогревом</option>
+          <option value="cold">HTTPS без прогрева</option>
+        </select>
+        <button
+          class="button"
+          title="Проверить все профили"
+          aria-label="Проверить все профили"
+          :disabled="batch || !visible.some((p) => p.available)"
+          @click="checkAll"
+        >
+          <Gauge :size="17" />
+          <span v-if="batch">{{ completed }} / {{ total }}</span>
+          <span v-else class="probe-label">Проверить все</span>
+        </button>
+      </div>
     </div>
     <div v-if="data?.profiles.length" class="filters">
       <label class="search"

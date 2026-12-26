@@ -478,7 +478,7 @@ func (m *manager) edit(ctx context.Context, id, input string) error {
 	return err
 }
 
-func (m *manager) probes(ctx context.Context, ids []string) []api.Probe {
+func (m *manager) probes(ctx context.Context, ids []string, mode api.ProbeRequestMode) []api.Probe {
 	result := make([]api.Probe, len(ids))
 	tasks := make(chan int)
 	var workers sync.WaitGroup
@@ -489,7 +489,7 @@ func (m *manager) probes(ctx context.Context, ids []string) []api.Probe {
 				probe := api.Probe{Id: id}
 				p, err := m.queries.ProfileByID(ctx, id)
 				if err == nil {
-					probe.Latency, err = m.runtime.Probe(ctx, p.Config)
+					probe.Latency, err = m.runtime.Probe(ctx, p.Config, mode)
 					if ctx.Err() == nil {
 						m.routerMetrics.recordProbe(id, p.Name, err)
 					}
